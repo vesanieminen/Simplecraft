@@ -19,7 +19,7 @@ import {
   ATLAS_CHEST_OPEN_TOP, ATLAS_CHEST_SIDE, ATLAS_DIRT, ATLAS_DOOR, ATLAS_DOOR_TOP, ATLAS_DYNAMITE_CAP, ATLAS_LADDER,
   ATLAS_DYNAMITE_SIDE, ATLAS_GLASS, ATLAS_GLOW, ATLAS_GRASS_SIDE, ATLAS_GRASS_TOP,
   ATLAS_LEAVES, ATLAS_LOG_END, ATLAS_LOG_SIDE, ATLAS_MUSIC, ATLAS_PLANKS, ATLAS_POWERED_RAIL, ATLAS_POWERED_RAIL_CROSS,
-  ATLAS_RAIL, ATLAS_RAIL_CROSS, ATLAS_ROCK,
+  ATLAS_RAIL, ATLAS_RAIL_CROSS, ATLAS_ROCK, ATLAS_ROOF_SIDE, ATLAS_ROOF_TOP,
   ATLAS_SAND, ATLAS_SCORCH, ATLAS_SPARKLE, ATLAS_STONE, ATLAS_WATER, ATLAS_WEAVE,
   PLANT_ATLAS_CELLS,
 } from '../core/blocks';
@@ -769,6 +769,58 @@ function drawMusic(ctx: CanvasRenderingContext2D, ox: number): void {
   }
 }
 
+/**
+ * A terracotta roof tile, seen from the side: courses of curved tiles with
+ * their rounded ends showing, and the shadow line where each course overlaps
+ * the one below. Bright and chunky — a side face loses half its brightness.
+ */
+function drawRoofSide(ctx: CanvasRenderingContext2D, ox: number): void {
+  rect(ctx, ox, 0, 0, S, S, '#c9563f'); // terracotta body
+  // four courses of tiles: a light crown and a dark overlap line
+  for (let row = 0; row < 4; row++) {
+    const y = row * 8;
+    ctx.fillStyle = '#f08a63'; // the lit crown of the course
+    for (let c = 0; c < 4; c++) {
+      const x = c * 8;
+      ctx.fillRect(ox + x + 1, y + 1, 6, 4);
+      ctx.fillRect(ox + x + 2, y, 4, 1);
+    }
+    ctx.fillStyle = '#8e3222'; // the gap under the next course's overlap
+    ctx.fillRect(ox, y + 6, S, 2);
+    ctx.fillStyle = '#e2704e';
+    ctx.fillRect(ox, y + 5, S, 1);
+  }
+  // glaze highlights, and grit where the rain has run
+  speckle(ctx, ox, 'rgba(255,214,190,0.30)', 0.05, 71);
+  speckle(ctx, ox, 'rgba(120,40,25,0.35)', 0.04, 83);
+  outline(ctx, ox, '#7d2b1c');
+}
+
+/**
+ * The same tile seen from above (the tread you walk on, and the top of the rise
+ * the next tile sits on): rows of overlapping courses running one way, so a
+ * field of them reads as a roof even from the sky.
+ */
+function drawRoofTop(ctx: CanvasRenderingContext2D, ox: number): void {
+  rect(ctx, ox, 0, 0, S, S, '#d9614a');
+  for (let row = 0; row < 4; row++) {
+    const y = row * 8;
+    // the course: a lit band, then the rounded leading edge catching the sun
+    ctx.fillStyle = '#f79468';
+    ctx.fillRect(ox, y + 1, S, 4);
+    ctx.fillStyle = '#ffb98f';
+    ctx.fillRect(ox, y + 1, S, 1);
+    // the joints between tiles in this course
+    ctx.fillStyle = '#a03a26';
+    for (let c = 0; c < 4; c++) ctx.fillRect(ox + c * 8 + 3, y, 2, 7);
+    // the shadow the next course throws over this one
+    ctx.fillStyle = '#8e3222';
+    ctx.fillRect(ox, y + 6, S, 2);
+  }
+  speckle(ctx, ox, 'rgba(255,222,200,0.28)', 0.05, 97);
+  outline(ctx, ox, '#7d2b1c');
+}
+
 /** the candy colours: near-white weave, so the block's own tint multiplies through */
 function drawWeave(ctx: CanvasRenderingContext2D, ox: number): void {
   rect(ctx, ox, 0, 0, S, S, '#ffffff');
@@ -821,6 +873,8 @@ const BLOCK_ART: Record<number, CellArt> = {
   [ATLAS_RAIL_CROSS]: drawRailCross,
   [ATLAS_POWERED_RAIL]: drawPoweredRail,
   [ATLAS_POWERED_RAIL_CROSS]: drawPoweredRailCross,
+  [ATLAS_ROOF_SIDE]: drawRoofSide,
+  [ATLAS_ROOF_TOP]: drawRoofTop,
 };
 
 let cachedBlock: THREE.CanvasTexture | null = null;

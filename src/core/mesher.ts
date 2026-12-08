@@ -10,7 +10,7 @@ import {
   ATLAS_POWERED_RAIL, ATLAS_POWERED_RAIL_CROSS, ATLAS_RAIL, ATLAS_RAIL_CROSS,
   BlockId, blockDef,
   CHEST_INSET, CHEST_OPEN, chestOpenBoxes, isChestBlock, isCrossBlock, isDoorBlock,
-  isDoorClosedBlock, isFullCellBlock, isLadderBlock, isOpaqueBlock, isPoweredRail, isRailBlock, isStairsBlock,
+  isDoorClosedBlock, isFullCellBlock, isLadderBlock, isOpaqueBlock, isPoweredRail, isRailBlock, isStepShapeBlock,
   isTranslucentBlock, isWaterId, LadderFacing, ladderBoxes, PLANT_ATLAS_CELLS, RAIL_HEIGHT, SAND, StairFacing,
   stairBoxes, VoxelBox,
 } from './blocks';
@@ -201,12 +201,15 @@ export function buildChunkGeometry(
           continue;
         }
 
-        if (isStairsBlock(id)) {
-          // A real step: one half of the cell is full height, the other is a
-          // half-high tread. Three boxes, with the faces that meet inside the
-          // step skipped, so the tread and the riser stay painted.
+        if (isStepShapeBlock(id)) {
+          // A step shape — the wooden stair, or a terracotta roof tile climbing
+          // the pitch of a house: one half of the cell is full height, the other
+          // is a half-high tread. Three boxes, with the faces that meet inside
+          // the step skipped, so the tread and the riser stay painted and nothing
+          // is doubled up inside.
           const facing = (world.stairFacing.get(worldIdx(x, y, z)) ?? 0) as StairFacing;
-          addStairShape(tex, world, x, y, z, facing, def.sideAtlasCell ?? ATLAS_PLANKS);
+          addStepShape(tex, world, x, y, z, facing,
+            def.sideAtlasCell ?? ATLAS_PLANKS, def.capAtlasCell);
           continue;
         }
         if (isDoorBlock(id)) {
@@ -495,12 +498,15 @@ function faceSkip(...faces: number[]): boolean[] {
 }
 
 /**
- * One stair cell, as three boxes: the lower and upper parts of the tall half,
- * and the half-high tread half. The faces where those boxes meet each other are
- * skipped, so the step reads as one solid piece with the tread and the riser
- * painted and nothing doubled up inside.
+ * One step-shaped cell — a wooden stair, or a terracotta roof tile climbing a
+ * pitch — as three boxes: the lower and upper parts of the tall half, and the
+ * half-high tread. The faces where those boxes meet each other are skipped, so
+ * the step reads as one solid piece with the tread and the riser painted and
+ * nothing doubled up inside. Upward faces (the tread a kid walks on, the top of
+ * the rise the next tile sits on) are painted from `capCell` when the block has
+ * art of its own for them.
  */
-function addStairShape(
+function addStepShape(
   g: GeomBuilder,
   world: World,
   x: number,
@@ -508,6 +514,7 @@ function addStairShape(
   z: number,
   facing: StairFacing,
   sideCell: number,
+  capCell?: number,
 ): void {
   const { tall, low } = stairBoxes(x, y, z, facing);
   // which way the tall half sits: +x, -x, +z or -z
@@ -515,12 +522,13 @@ function addStairShape(
   const away = facing === 0 ? FACE_NX : facing === 1 ? FACE_PX : facing === 2 ? FACE_NZ : FACE_PZ;
   const mid = y + 0.5;
   const [tx0, , tz0, tx1, , tz1] = tall;
-  addTexturedSubBox(g, world, [x, y, z], low, sideCell, { cullFlush: true, skip: faceSkip(toward) });
+  const box = { cullFlush: true, capCell, bottomCell: sideCell };
+  addTexturedSubBox(g, world, [x, y, z], low, sideCell, { ...box, skip: faceSkip(toward) });
   addTexturedSubBox(g, world, [x, y, z], [tx0, y, tz0, tx1, mid, tz1], sideCell,
-    { cullFlush: true, skip: faceSkip(away, FACE_PY) });
+    { ...box, skip: faceSkip(away, FACE_PY) });
   // the upper part keeps its `away` face: that is the riser of the step
   addTexturedSubBox(g, world, [x, y, z], [tx0, mid, tz0, tx1, tall[4], tz1], sideCell,
-    { cullFlush: true, skip: faceSkip(FACE_NY) });
+    { ...box, skip: faceSkip(FACE_NY) });
 }
 
 /**

@@ -10,9 +10,9 @@ import { AnimalWorld, ANIMAL_KINDS } from './core/animals';
 import {
   blockDef, CHEST, CHEST_OPEN, DOOR, DOOR_OPEN, DOOR_TOP, DOOR_TOP_OPEN, isBucket, isCartTool, isChestBlock,
   isDoorBlock, isDoorTopBlock, isExplosiveBlock, isLadderBlock, isPoweredRail, isRailBlock, isSolidBlock,
-  isStairsBlock, isWaterId, paletteFor,
+  isStepShapeBlock, isWaterId, paletteFor,
   LadderFacing, LADDER, POWERED_RAIL, RAIL, ROCK, rotateStairFacing, SAPLING, soundFamilyOf,
-  StairFacing, STAIRS, WATER,
+  StairFacing, WATER,
 } from './core/blocks';
 import { pourableAt, useBucket } from './core/bucket';
 import { CART_RIDE_SEAT, CartBystander, Minecart, MinecartManager } from './core/minecart';
@@ -920,12 +920,13 @@ export class Game {
   }
 
   /**
-   * Which way a new stair points: the TALL half is the far side of the cell, so
-   * the step climbs away from whoever is building it and the riser leans against
-   * the wall they were aiming at. When the cell is right under their feet, the
-   * way they are looking decides instead.
+   * Which way a new step-shaped block points — a stair, or a roof tile on the
+   * pitch of a roof: the TALL half is the far side of the cell, so the step
+   * climbs away from whoever is building it and the riser leans against the wall
+   * they were aiming at. When the cell is right under their feet, the way they
+   * are looking decides instead.
    */
-  private stairFacingFromAim(lp: LocalPlayer, hit: RayHit): StairFacing {
+  private stepFacingFromAim(lp: LocalPlayer, hit: RayHit): StairFacing {
     const dx = hit.px + 0.5 - lp.entity.pos.x;
     const dz = hit.pz + 0.5 - lp.entity.pos.z;
     if (Math.hypot(dx, dz) < 0.4) {
@@ -962,8 +963,8 @@ export class Game {
     this.particles.burst(hit.x + 0.5, hit.y + 0.6, hit.z + 0.5, 0xf2c98c, 5, 0.5);
   }
 
-  /** the pet button aimed at a step: spin it a quarter turn on the spot */
-  private rotateStairs(hit: RayHit): void {
+  /** the pet button aimed at a step or a roof tile: spin it a quarter turn on the spot */
+  private rotateStep(hit: RayHit): void {
     const was = this.world.getStairFacing(hit.x, hit.y, hit.z);
     this.world.setStairFacing(hit.x, hit.y, hit.z, rotateStairFacing(was as StairFacing));
     this.audio.place();
@@ -1182,8 +1183,9 @@ export class Game {
         const toSet: [number, number, number, number][] =
           door ? [[px, py, pz, DOOR], [px, py + 1, pz, DOOR_TOP]] : [[px, py, pz, id]];
         const facing = door ? this.doorFacingFromAim(lp, hit) : 0;
-        const stairs = id === STAIRS;
-        const stairFacing = stairs ? this.stairFacingFromAim(lp, hit) : 0;
+        // a stair or a roof tile: which way it climbs comes off the aim
+        const stepShape = isStepShapeBlock(id);
+        const stepFacing = stepShape ? this.stepFacingFromAim(lp, hit) : 0;
         // A ladder is nailed to a wall, not hung in the air: the wall it leans
         // on (opposite the climbing side) has to be a solid block, or another
         // ladder — the one below it is how you build a ladder up a cliff face.
@@ -1203,8 +1205,9 @@ export class Game {
           this.world.set(cx, cy, cz, cid);
           const i = worldIdx(cx, cy, cz);
           if (door) this.world.doorFacing.set(i, facing);
-          // a stair remembers which way it points; anything built over one forgets it
-          if (stairs) this.world.stairFacing.set(i, stairFacing);
+          // a stair or a roof tile remembers which way it points; anything built
+          // over one forgets it
+          if (stepShape) this.world.stairFacing.set(i, stepFacing);
           else this.world.stairFacing.delete(i);
           if (ladder) this.world.ladderFacing.set(i, ladderFacing);
           else this.world.ladderFacing.delete(i);
@@ -1311,9 +1314,10 @@ export class Game {
         // or the water the kid was clearly aiming at still wins.)
         const aimed = this.cartAtAim(lp, lp.target);
         if (aimed) return this.cartInteract(lp, aimed);
-        // doors and chests come next: the pet button is the family's "do
+        // Aimed at a door, chest or step: the pet button is the family's "do
         // something nice" button, and a door or a treasure chest straight ahead
-        // is more pressing than an animal. Aimed at a step, it spins it around.
+        // is more pressing than an animal. Aimed at a step — or a roof tile —
+        // it spins it around.
         const aim = lp.removeTarget;
         if (aim && isDoorBlock(aim.block) && aim.dist <= 4.5) {
           this.toggleDoor(lp, aim);
@@ -1323,8 +1327,8 @@ export class Game {
           this.openChest(lp, aim);
           return true;
         }
-        if (aim && isStairsBlock(aim.block) && aim.dist <= 4.5) {
-          this.rotateStairs(aim);
+        if (aim && isStepShapeBlock(aim.block) && aim.dist <= 4.5) {
+          this.rotateStep(aim);
           return true;
         }
         if (aim && isLadderBlock(aim.block) && aim.dist <= 4.5) {
@@ -1356,9 +1360,10 @@ export class Game {
   //
   // Track is ordinary blocks (core/rails.ts reads the joins off the neighbours);
   // a cart is a thing that rolls (core/minecart.ts). Kids lay track with the
-  // palette, set a cart down from the 🚃, hop in with the pet button and lean
-  // the stick to get going. Red rails throw a cart along; a line that runs out
-  // spills it onto the grass, where it sits until somebody rails it up again.
+  // palette, set a cart down from the 🚃, and hop in with the pet button — the
+  // hop itself starts the ride, and the stick leans it from there. Red rails
+  // throw a cart along; a line that runs out spills it onto the grass, where it
+  // sits until somebody rails it up again.
 
   /**
    * Put the world's carts back. Ones that came with the save stand where the
@@ -1432,7 +1437,7 @@ export class Game {
       const cart = this.minecarts.spawn(x, y, z, this.cartDirFromAim(lp));
       if (!cart) continue;
       cart.rider = null;
-      this.ui.toast('Mine cart! Stand beside it and press the pet button to ride 🚃', 2600);
+      this.ui.toast('Mine cart! Stand beside it and press the pet button to ride — it rolls when you hop in 🚃', 3000);
       return true;
     }
     this.particles.burst(hit.px + 0.5, hit.py + 0.5, hit.pz + 0.5, 0xff5d5d, 4, 0.4);

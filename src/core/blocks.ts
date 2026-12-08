@@ -75,13 +75,24 @@ export const POWERED_RAIL: BlockId = 42;
  * into the voxel grid, because a cart is a thing that moves, not a cell.
  */
 export const MINECART: BlockId = 43;
+/**
+ * The roof tile (the mesher's step shape, see `stairBoxes`): the thing a house
+ * needs a roof with. In a world of cubes a pitched roof *is* a row of steps —
+ * half the cell is a tread, half of it is the rise to the next tile — so a roof
+ * tile is built from exactly that shape and painted with terracotta tiles. Lay a
+ * row climbing away from you and you have a roof; mirror the row the other side
+ * of the ridge and you have a house. Which way each tile climbs lives in
+ * `world.stairFacing`, the same map the wooden step uses, and the pet button
+ * spins either one.
+ */
+export const ROOF: BlockId = 44;
 
 /**
  * Cells of the procedural *block* texture atlas (see render/textures.ts).
  * One 32x32 cell per block face style, laid out in a single row; the mesher
  * divides u by ATLAS_CELL_COUNT, so keep it in step with BLOCK_CELLS there.
  */
-export const ATLAS_CELL_COUNT = 33;
+export const ATLAS_CELL_COUNT = 35;
 export const ATLAS_DYNAMITE_SIDE = 0;
 export const ATLAS_DYNAMITE_CAP = 1;
 export const ATLAS_GRASS_TOP = 2;
@@ -125,6 +136,9 @@ export const ATLAS_RAIL = 29;
 export const ATLAS_RAIL_CROSS = 30;
 export const ATLAS_POWERED_RAIL = 31;
 export const ATLAS_POWERED_RAIL_CROSS = 32;
+/** a terracotta roof tile: the courses seen from the side, and from above */
+export const ATLAS_ROOF_SIDE = 33;
+export const ATLAS_ROOF_TOP = 34;
 
 /**
  * How a treasure chest is built. It is not a cube, and only its TOP ever
@@ -398,6 +412,18 @@ const DEFS: BlockDef[] = [
     id: MINECART, name: 'Mine Cart', icon: '🚃', color: rgb(146, 152, 165),
     solid: false, opaque: false,
   },
+  {
+    // A terracotta roof tile. It is built from the same step shape as a wooden
+    // stair — that is what a pitched roof is when everything is a cube: tread,
+    // rise, tread, rise — but it is painted with tiles, so a row of them climbing
+    // away from you reads as a roof rather than as a staircase. Solid and
+    // walkable (kids go up on the outside to fix a leak), never opaque, so the
+    // walls next to it keep their own faces. Which way it climbs is saved right
+    // alongside a step's, in world.stairFacing.
+    id: ROOF, name: 'Roof Tile', icon: '🏠', color: rgb(206, 96, 74),
+    sideAtlasCell: ATLAS_ROOF_SIDE, capAtlasCell: ATLAS_ROOF_TOP,
+    solid: true, opaque: false,
+  },
 ];
 
 export const BLOCK_MAP = new Map<BlockId, BlockDef>(DEFS.map((d) => [d.id, d]));
@@ -455,7 +481,7 @@ export type SoundFamily = 'wood' | 'stone' | 'soft' | 'glass' | 'plant';
 const SOUND_FAMILIES = new Map<BlockId, SoundFamily>([
   [WOOD, 'wood'], [PLANKS, 'wood'], [SLAB, 'wood'], [STAIRS, 'wood'], [CHEST, 'wood'], [CHEST_OPEN, 'wood'],
   [MUSIC, 'wood'], [DYNAMITE, 'wood'], [LADDER, 'wood'],
-  [STONE, 'stone'], [BRICKS, 'stone'], [ROCK, 'stone'], [RAIL, 'stone'], [POWERED_RAIL, 'stone'],
+  [STONE, 'stone'], [BRICKS, 'stone'], [ROCK, 'stone'], [RAIL, 'stone'], [POWERED_RAIL, 'stone'], [ROOF, 'stone'],
   [GRASS, 'soft'], [DIRT, 'soft'], [SAND, 'soft'], [SCORCH, 'soft'], [C_WHITE, 'soft'], [BOUNCY, 'soft'],
   [GLASS, 'glass'], [GLOW, 'glass'], [SPARKLE, 'glass'],
   [LEAVES, 'plant'], [FLOWER_RED, 'plant'], [FLOWER_YELLOW, 'plant'], [TALLGRASS, 'plant'], [SAPLING, 'plant'],
@@ -477,9 +503,15 @@ export function isDoorClosedBlock(id: BlockId): boolean {
 export function isDoorTopBlock(id: BlockId): boolean {
   return id === DOOR_TOP || id === DOOR_TOP_OPEN;
 }
-/** a stair cell: its shape (and which way it points) lives in world.stairFacing */
-export function isStairsBlock(id: BlockId): boolean {
-  return id === STAIRS;
+/**
+ * Anything the world shapes as a step — the half-high tread and the full-height
+ * half that `stairBoxes` describes. Two blocks wear it: the wooden stair, and
+ * the terracotta roof tile that houses are topped with. They share the shape,
+ * the way they are spun by the pet button, and `world.stairFacing`, which is
+ * where both remember which way they climb.
+ */
+export function isStepShapeBlock(id: BlockId): boolean {
+  return id === STAIRS || id === ROOF;
 }
 /** either state of a treasure chest — the pet button lifts the lid */
 export function isChestBlock(id: BlockId): boolean {
@@ -526,7 +558,12 @@ export type StairFacing = 0 | 1 | 2 | 3;
 /** a box in world space: min corner then max corner */
 export type VoxelBox = [number, number, number, number, number, number];
 
-/** the two boxes a stair cell is made of: the tall half and the half-high tread */
+/**
+ * The two boxes a step-shaped cell is made of: the tall half and the half-high
+ * tread. Both the physics collision and the mesher's paint come from here, so a
+ * stair you can walk up and a stair you can see cannot disagree. Roof tiles are
+ * built from the very same two boxes.
+ */
 export function stairBoxes(x: number, y: number, z: number, facing: StairFacing): { tall: VoxelBox; low: VoxelBox } {
   const f = (facing >= 0 && facing <= 3 ? facing : 0) as StairFacing;
   if (f === 0) return { tall: [x + 0.5, y, z, x + 1, y + 1, z + 1], low: [x, y, z, x + 0.5, y + 0.5, z + 1] };
@@ -589,7 +626,7 @@ export function ladderBoxes(x: number, y: number, z: number, facing: LadderFacin
  * `paletteFor`, which is the palette the game actually shows.
  */
 export const PALETTE: BlockId[] = [
-  GRASS, DIRT, STONE, SAND, WOOD, PLANKS, STAIRS, SLAB, DOOR, LADDER, RAIL, POWERED_RAIL, BRICKS, GLASS, LEAVES,
+  GRASS, DIRT, STONE, SAND, WOOD, PLANKS, STAIRS, SLAB, ROOF, DOOR, LADDER, RAIL, POWERED_RAIL, BRICKS, GLASS, LEAVES,
   BUCKET, MINECART,
   SAPLING, FLOWER_RED, FLOWER_YELLOW, TALLGRASS,
   GLOW, BOUNCY, SPARKLE, MUSIC, DYNAMITE,
@@ -611,7 +648,7 @@ export function paletteFor(allowChests: boolean): BlockId[] {
 
 /** Quick-cycling favorites for shoulder buttons. */
 export const FAVORITES: BlockId[] = [
-  GRASS, PLANKS, STAIRS, SLAB, BRICKS, GLASS, DOOR, RAIL, POWERED_RAIL, MINECART,
+  GRASS, PLANKS, STAIRS, SLAB, ROOF, BRICKS, GLASS, DOOR, RAIL, POWERED_RAIL, MINECART,
   GLOW, BOUNCY, SPARKLE, MUSIC, DYNAMITE,
   C_RED, C_BLUE, C_PINK, C_YELLOW,
 ];
