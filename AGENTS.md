@@ -194,6 +194,22 @@ event. Renaming a storage key orphans the family's existing saves.
   painted art off mesh UVs. The e2e restores its near-spawn wall **byte for
   byte + saveNow** — `world.set` records mods literally, so restoring to AIR
   saves a hole in the meadow for every later test.
+- 🏠 **Roof tiles** (`ROOF=44`, atlas `ATLAS_ROOF_SIDE=33` / `ATLAS_ROOF_TOP=34`
+  → count 35): in a world of cubes a pitched roof **is** the step shape, so the
+  tile reuses it end to end instead of inventing a geometry. Both
+  `physics.solidBoxesOf` and `mesher.addStepShape` branch on
+  `blocks.isStepShapeBlock` (stairs + roof), the facing lives in
+  **`world.stairFacing`** (shared with steps, so the save is still **version 6**
+  — nothing new to validate in `server/index.ts`), and the pet button spins
+  either one through `Game.rotateStep`. Placement takes the facing off the aim
+  exactly like a step (`stepFacingFromAim`), so a row laid while walking up the
+  gable keeps climbing. `addStepShape`'s `capCell` is the new bit: sides and
+  risers read `ATLAS_ROOF_SIDE`, the tread and the top of the rise read
+  `ATLAS_ROOF_TOP`, and `bottomCell: sideCell` keeps the underside out of the
+  top art (it is what anyone inside the house sees). Sound family `stone`.
+  e2e lenses `__lbw.ids.ROOF` and `__lbw.atlas.roof` / `.roofTop`; the roof test
+  decodes the drawn faces off the mesh UVs, so the art is proven rather than
+  assumed.
 - Partial blocks share one shape language: `BlockDef.solidHeight` is both the
   squat box the mesher paints (`mesher.addTexturedSubBox`) and the box
   `physics.solidBoxesOf` collides with (slab 0.5, treasure chest 0.85). Stairs
@@ -560,6 +576,16 @@ event. Renaming a storage key orphans the family's existing saves.
   just found. And the riding course boards with `tap('interact')`, never
   `__lbw.rideCart`: the lens calls the cart manager directly, which is exactly how
   the dead button passed for a day.
+  **A hop is the starting handle** (Dec 2026): `MinecartManager.board` calls
+  `Minecart.startRolling()`, which shoves the cart to `CART_BOARD_SPEED` (3.0
+  cells/s) along the track it faces — never a launch (`speed = max`), and nothing
+  happens to a cart that is off the rails (nobody wants a tub sliding across the
+  garden). With `FRICTION` that coasts roughly five cells, so **a boarding course
+  needs a line long enough for the ride**: four cells is not, and the cart leaves
+  the sleepers before the test can see it roll. The lens pitfall while reading
+  it: `__lbw.carts()` reports **`riderId`**, not a `rider` object — a predicate
+  written as `c.rider && …` is silently false forever and the wait just times
+  out.
   **Persistence:** `world.carts` (flat index → `dir + 1`, and **`0` is a
   tombstone** so the server's last-write-wins merge cannot resurrect a cart
   somebody picked up) — save **version 6**, mirrored in `server/index.ts`

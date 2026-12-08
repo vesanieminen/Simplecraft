@@ -84,7 +84,11 @@ export class World {
   collectedStars = new Set<number>();
   /** flat index -> swing axis of a placed door (0: thin along x, 1: thin along z) */
   readonly doorFacing = new Map<number, number>();
-  /** flat index -> which half of a stair cell is the tall part (see StairFacing) */
+  /**
+   * flat index -> which half of a step-shaped cell is the tall part (see
+   * StairFacing). Both blocks that wear that shape live here: the wooden stair
+   * and the terracotta roof tile.
+   */
   readonly stairFacing = new Map<number, number>();
   /** flat index -> which wall a ladder is nailed to (see LadderFacing) */
   readonly ladderFacing = new Map<number, number>();

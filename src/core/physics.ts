@@ -4,7 +4,7 @@
  */
 
 import {
-  AIR, isDoorClosedBlock, isLadderBlock, isStairsBlock, isWaterId, solidHeightOf, StairFacing, stairBoxes, VoxelBox,
+  AIR, isDoorClosedBlock, isLadderBlock, isStepShapeBlock, isWaterId, solidHeightOf, StairFacing, stairBoxes, VoxelBox,
 } from './blocks';
 import { idx as worldIdx, World } from './world';
 
@@ -41,14 +41,15 @@ function boxOf([x0, y0, z0, x1, y1, z1]: VoxelBox): Aabb {
 /**
  * The solid boxes inside a voxel cell — the physics twin of what the mesher
  * draws. A full block is one box filling the cell; a slab and a treasure chest
- * are squat boxes; a stair cell is TWO boxes (the tall half plus the half-high
- * tread); a CLOSED door is the thin standing panel, half a block deep and
- * oriented by world.doorFacing. Empty for air, water, plants and open doors.
+ * are squat boxes; a step-shaped cell (a wooden stair, or a roof tile climbing
+ * the pitch of a roof) is TWO boxes: the tall half plus the half-high tread;
+ * a CLOSED door is the thin standing panel, half a block deep and oriented by
+ * world.doorFacing. Empty for air, water, plants and open doors.
  */
 export function solidBoxesOf(world: World, x: number, y: number, z: number): Aabb[] {
   const id = world.get(x, y, z);
   if (id === AIR) return [];
-  if (isStairsBlock(id)) {
+  if (isStepShapeBlock(id)) {
     const facing = (world.stairFacing.get(worldIdx(x, y, z)) ?? 0) as StairFacing;
     const { tall, low } = stairBoxes(x, y, z, facing);
     return [boxOf(tall), boxOf(low)];

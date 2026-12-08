@@ -7,11 +7,12 @@
  * that, everything else follows: corners, slopes, crossings, the shove of a
  * powered rail, and what happens when the track runs out from under it.
  *
- * A cart carries one rider. While a kid is aboard, the stick leans the cart
- * forwards or backwards and, at a corner, the cart turns the way they are
- * looking — steering without a steering wheel. An empty cart is just as much
- * fun: shove it and it rolls away down the line, faster over every red rail,
- * and off the end of the track if there is no red rail to save it.
+ * A cart carries one rider. Hoping in is itself the starting handle: the cart
+ * rolls off under them, and from there the stick leans it forwards or backwards
+ * and, at a corner, it turns the way they are looking — steering without a
+ * steering wheel. An empty cart is just as much fun: shove it and it rolls away
+ * down the line, faster over every red rail, and off the end of the track if
+ * there is no red rail to save it.
  */
 
 import * as THREE from 'three';
@@ -29,6 +30,13 @@ import { World, WORLD_SX, WORLD_SY, WORLD_SZ } from './world';
 export const CART_MAX_SPEED = 8.4;
 /** the speed a powered rail throws a cart into */
 export const CART_BOOST_SPEED = 6.6;
+/**
+ * The shove a kid's hop gives a parked cart. Enough to roll them half a dozen
+ * cells down the line before it settles — long enough to feel like the cart
+ * started because they got in, short enough that they still have to lean into
+ * it (or find a red rail) to really go anywhere.
+ */
+export const CART_BOARD_SPEED = 3.0;
 
 /** cells/s² of ordinary rolling friction */
 const FRICTION = 0.85;
@@ -229,6 +237,20 @@ export class Minecart {
   /** true while the cart is genuinely running (the rumble, and the e2e) */
   get moving(): boolean {
     return this.speed > 0.4;
+  }
+
+  /**
+   * The shove of a kid hopping in: the cart sets off along the track under them,
+   * so a ride starts the moment they climb aboard instead of waiting for the
+   * stick. A cart off the rails stays put in the grass, and one already running
+   * keeps the speed it has — this is a start, not a launch.
+   */
+  startRolling(speed = CART_BOARD_SPEED): void {
+    if (!this.onRails || this.speed >= speed) return;
+    this.speed = speed;
+    // whoever hops in owns the next turn, even if a hillside parked us facing up
+    this.leanFlipped = false;
+    this.flipCool = 0;
   }
 
   /**
@@ -523,11 +545,15 @@ export class MinecartManager {
     return this.carts.map((c) => ({ x: c.cx, y: c.cy, z: c.cz, dir: c.dir }));
   }
 
-  /** hop in */
+  /**
+   * Hop in — and the cart rolls with them: kids expect a hop aboard to be the
+   * start of a ride, not the start of a wait.
+   */
   board(cart: Minecart, rider: CartRider): boolean {
     if (!cart || cart.rider || !rider) return false;
     cart.rider = rider;
     rider.cartPush = 0;
+    cart.startRolling();
     this.audio.cartBoard();
     return true;
   }

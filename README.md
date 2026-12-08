@@ -25,11 +25,12 @@ Creative mode, built for a 5-year-old and a parent on one couch.
 - **🎒 A fish satchel** — every catch waits in the kid's pouch (see the 🐟
   chip on the HUD) until they press **D-pad ▾** / **I** and eat it right in
   the world, for a tasty boost.
-- **Doors you can open, proper stairs, 🧗 ladders you can climb, treasure
+- **Doors you can open, proper stairs, 🏠 roof tiles to finish a house with,
+  🧗 ladders you can climb, treasure
   chests hidden in every world,
   slabs, saplings that grow into trees** — and planks that finally look like
   planks.
-- **🛤️ Mine carts** — lay a line of track, set a cart down, hop in and ride it.
+- **🛤️ Mine carts** — lay a line of track, set a cart down, hop in and it rolls.
   Red rails throw it along, and every world hides an abandoned railway with a
   cart standing in the middle of it (see *Mine carts* below).
 - Glowing stars to collect, bouncy blocks, musical blocks, and a world
@@ -234,6 +235,18 @@ New in the palette (Y / △), right next to the planks they're built from:
   because a step has a front. If it landed the wrong way round, aim at it and press
   **LT / L2 / E**: it spins a quarter turn on the spot. Each step remembers which
   way it points, across saves and restarts.
+- **🏠 Roof Tile** — the block a house finishes with. Terracotta tiles in the
+  only shape a pitched roof can have in a world of cubes: half the cell is a
+  tread, half of it is the rise to the next tile. Aim where you want the roof to
+  go and press build — the tile leans against the wall you were aiming at and
+  climbs *away* from you — then step one cell over and one block up and lay the
+  next. Four tiles is a garden shed; a row up, a ridge, and a mirrored row back
+  down the other side is a house. The courses are painted on the sides and the
+  risers *and* on the tops, so the roofline reads as a roof from the meadow and
+  from the sky. Tiles are solid, so kids can walk up the pitch to look after a
+  roof (or sit on it). Aim at one and press **LT / L2 / E** to spin it a quarter
+  turn, and every tile remembers which way it climbs across saves and restarts —
+  the same shape, spin and memory as **🪜 Stairs**.
 - **🧗 Ladder** — lean a ladder on a wall and **hold jump to climb it**. It is
   not a solid block: you walk *into* it, not onto it, and the moment you are
   in its cell gravity simply lets go. Hold jump for a steady hand-over-hand
@@ -277,8 +290,10 @@ power to wire up.
   there. Carts are saved, so the one you left at the top of the hill is still
   there when you come back.
 - **Riding** — walk up to a cart and press **LT / L2 / E**: the kid sits down in
-  the tub. Aim at it and the button works from a few cells away; stand beside it
-  and it works without even looking (that is what the 🚃 toast promises). The
+  the tub, **and the cart starts rolling** — the hop is the starting handle, so a
+  ride begins the moment they get in. Aim at it and the button works from a few
+  cells away; stand beside it and it works without even looking (that is what the
+  🚃 toast promises). The
   **left stick leans the cart** — forward is the throttle, back is
   the brake, and leaning back on a parked cart turns it round and sends it the
   other way. At a junction the cart goes **the way the rider is looking**: look
@@ -642,6 +657,17 @@ button, landing on their feet beside the cart. Carts come back across a reload
 facing the way they were left (the save is now **version 6**, which carries the
 cart map), and a cart that was taken away leaves a marked-empty cell behind so
 the server's merge cannot bring it back to life.
+New this round: **🏠 roof tiles**, and a cart that starts the moment a kid hops
+in. A roof tile is the step shape wearing terracotta: the mesher draws exactly
+the two boxes physics collides with, and the test decodes the atlas art off the
+mesh UVs to prove both the sides and the walkable tops really carry the courses.
+A row of tiles climbs away from whoever is raising the roofline, walking up them
+lifts a kid half a block at a time with the jump button never touched, the pet
+button spins one a quarter turn on the spot, and the roofline comes back after a
+reload out of the same `stairFacing` map the stairs already use — no new field in
+the save. A hop aboard is now the starting handle: the cart rolls off under the
+kid (the e2e boards a parked cart, measures it leaving the cell it stood in, and
+still finds the rider sitting in it).
 
 ```bash
 npm test          # e2e suite (starts its own server on :3100)
@@ -657,8 +683,10 @@ the **door / slab / stairs / sapling** blocks, the **treasure chests** (**LT**
 opens a lid, and a boost badge appears on the HUD), the **first-person
 visibility fix**, the **Leave / Waiting Players** rows, and the **My Worlds**
 saved-game list, and the **mine carts** (🛤️ ⚡ 🚃: laying track by aiming, setting
-a cart down, boarding, leaning the stick, hopping out) all still owe the couch a
-turn. Virtual pads in the automated
+a cart down, boarding — the cart should be **rolling as soon as the hop lands** —
+leaning the stick, hopping out), and the **🏠 roof tiles** (build one against a
+wall so it climbs away from you, walk up the pitch, spin one with the pet button)
+all still owe the couch a turn. Virtual pads in the automated
 tests drive the exact same input abstraction (dead zones, edge detection,
 button mapping all shared) — a good regression net, still not a substitute for
 hardware QA.

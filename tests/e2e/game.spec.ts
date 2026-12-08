@@ -3381,35 +3381,68 @@ test('a kid climbs in, leans the stick to ride it, takes the corner they are loo
   await restoreRails(page, site);
 });
 
-test('a cart parked beside a kid boards on the pet key, even unseen', async ({ page }) => {
+test('a cart parked beside a kid boards on the pet key, even unseen — and the hop starts the ride', async ({ page }) => {
   await boot(page);
   await joinWithPad(page);
   // the line, plus the cell beside it the kid stands on — prepareRails gives both
   // back afterwards, so nothing is left in the meadow
-  const site = await prepareRails(page, [...railRun(0, 1), [0, 1]]);
+  const site = await prepareRails(page, [...railRun(0, 11), [0, 1]]);
 
-  await page.evaluate((s: { x0: number; z0: number; G: number }) => {
+  const parked = await page.evaluate((s: { x0: number; z0: number; G: number }) => {
     const lbw = (window as any).__lbw;
-    lbw.layRails([[s.x0, s.G + 1, s.z0, 0], [s.x0 + 1, s.G + 1, s.z0, 0]]);
+    // a long flat run: the ride has somewhere to go, rather than running off
+    // the end of the line before the test has measured anything
+    for (let k = 0; k <= 11; k++) lbw.layRails([[s.x0 + k, s.G + 1, s.z0, 0]]);
     lbw.spawnCart(s.x0, s.G + 1, s.z0, 0);
     const e = lbw.game.players[0].entity;
     e.pos.set(s.x0 + 0.5, s.G + 1, s.z0 + 1.5); // the cleared cell beside the cart
     e.vel.set(0, 0, 0);
     e.pitch = 1.1; // straight at the sky: the cart is nowhere near the crosshair
+    return { x: lbw.carts()[0].x };
   }, site);
   await frames(page, 6);
+  const before = await page.evaluate(() => (window as any).__lbw.carts()[0].speed);
+  expect(before, 'an empty cart on flat track waits where it was set down').toBe(0);
 
   // the promise the 🚃 toast makes — "stand beside it and press the pet button to
   // ride" — for a kid who cannot work out why nothing was happening
   await tap(page, 'interact');
-  const seated = await page.waitForFunction(() => {
+  await page.waitForFunction(() => (window as any).__lbw.game.players[0].entity.ridingCart === true,
+    null, { timeout: 8000 });
+  const seated = await page.waitForFunction((arg: { x: number }) => {
+    const lbw = (window as any).__lbw;
+    const e = lbw.game.players[0].entity;
+    const c = lbw.carts()[0];
+    // wait for the cart to have actually gone somewhere: the shove lands in the
+    // same step it is boarded, so `speed` alone would pass before it has moved
+    // (`carts()` reports `riderId`, not the rider object)
+    return e.ridingCart && c.riderId >= 0 && c.x > arg.x + 0.3
+      ? { speed: c.speed, on: c.onRails, moved: +(c.x - arg.x).toFixed(2) } : false;
+  }, { x: parked.x }, { timeout: 8000 })
+    .then((h) => h.jsonValue() as Promise<{ speed: number; on: boolean; moved: number }>);
+  expect(seated.speed, 'the hop itself starts the ride').toBeGreaterThan(0.4);
+  expect(seated.on, 'and it rolls along the track, not down the bank').toBe(true);
+  expect(seated.moved, 'the cart takes them along the line').toBeGreaterThan(0.3);
+
+  // and the kid goes with the cart, not left standing in the meadow
+  const carried = await page.evaluate(() => {
+    const e = (window as any).__lbw.game.players[0].entity;
+    const c = (window as any).__lbw.carts()[0];
+    return Math.abs(e.pos.x - c.x) < 0.15 && Math.abs(e.pos.z - c.z) < 0.15;
+  });
+  expect(carried, 'the rider rides; they do not just watch').toBe(true);
+
+  await tap(page, 'crouch'); // the sneak buttons mean "get out"
+  await page.waitForFunction(() => {
     const game = (window as any).__lbw.game;
-    const c = game.minecarts.carts[0];
-    const e = game.players[0].entity;
-    return e.ridingCart && c.rider ? { on: c.onRails, still: c.speed === 0 } : false;
-  }, null, { timeout: 8000 }).then((h) => h.jsonValue() as Promise<{ on: boolean; still: boolean }>);
-  expect(seated.on, 'they are sitting in the cart on the track').toBe(true);
-  expect(seated.still, 'and it stays parked until they lean into it').toBe(true);
+    return !game.players[0].entity.ridingCart && game.minecarts.carts[0].rider === null;
+  }, null, { timeout: 8000 });
+  // the ride is over: do not leave a runaway cart rolling about the meadow for
+  // whoever builds here next
+  await page.evaluate(() => {
+    const game = (window as any).__lbw.game;
+    for (const c of [...game.minecarts.carts]) game.minecarts.despawn(c);
+  });
 
   await restoreRails(page, site);
 });
@@ -4003,6 +4036,139 @@ test('stairs: a real step — it points away from the builder, walking one climb
     expect([0, STAIR_TURN[0]]).toContain(s.facing);
   }
   expect(after.run.some((s) => s.facing === STAIR_TURN[0])).toBe(true); // the spun one kept its turn
+});
+
+test('roof tiles: 🏠 climbs away from the builder, is painted with terracotta, walks up, and remembers', async ({ page }) => {
+  test.slow();
+  await boot(page);
+  await joinWithPad(page);
+  await page.waitForFunction('window.__lbw.game.players[0].entity.grounded === true', null, { timeout: 15000 });
+  const ids = await page.evaluate(() => (window as any).__lbw.ids);
+  const atlas = await page.evaluate(() => (window as any).__lbw.atlas);
+  const site = await clearRunway(page); // leaves the player facing down +x
+
+  // a house needs a roof, so the tile is offered among the building blocks
+  await tap(page, 'palette');
+  await page.waitForSelector('.palette-grid');
+  const inPalette = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.palette-cell')]
+    .some((c) => c.textContent?.includes('Roof Tile')));
+  await tap(page, 'back');
+  await page.waitForSelector('.palette-grid', { state: 'detached' });
+  expect(inPalette, 'Roof Tile is in the palette').toBe(true);
+
+  // build one with the build trigger: like a step, it climbs away from the kid
+  // who laid it, so walking up the gable keeps the pitch going
+  const tile = await placeSelected(page, ids.ROOF);
+  expect(await blockAtCell(page, tile)).toBe(ids.ROOF);
+  expect(await stairFacingAt(page, tile), 'the tall half is the far side').toBe(0);
+  expect(await blockAtCell(page, tile, 1), 'one cell, not a door').toBe(ids.AIR);
+
+  // raise the roof the way a kid does: one cell over, one cell up, all the same way
+  const painted = await page.evaluate((arg: { c: Cell; atlas: Record<string, number> }) => {
+    const lbw = (window as any).__lbw;
+    for (let k = 1; k < 4; k++) {
+      lbw.game.world.set(arg.c.x + k, arg.c.y + k, arg.c.z, lbw.ids.ROOF);
+      lbw.game.world.setStairFacing(arg.c.x + k, arg.c.y + k, arg.c.z, 0);
+    }
+    // Is the roof really painted from the tile art? Decode it off the mesh UVs:
+    // `cell = floor(u × cells)`, so a face's artwork is read, not assumed. Only
+    // roof tiles use these two cells, so counting faces inside the run's box
+    // proves both artworks landed on the roofline.
+    const chunk = lbw.dims.chunk;
+    const boxes = [
+      arg.c.x, arg.c.x + 4, arg.c.y, arg.c.y + 4, arg.c.z, arg.c.z + 1,
+    ] as const;
+    const seen = new Set<number>();
+    let faces = 0;
+    // a run of four can straddle a chunk seam, so mesh every chunk it touches
+    for (let ccx = Math.floor(arg.c.x / chunk); ccx <= Math.floor((arg.c.x + 3) / chunk); ccx++) {
+      for (let ccz = Math.floor(arg.c.z / chunk); ccz <= Math.floor((arg.c.z + 3) / chunk); ccz++) {
+        const geo = lbw.chunkGeometry(lbw.game.world, ccx, ccz).textured;
+        if (!geo) continue;
+        const pos = geo.getAttribute('position').array;
+        const uv = geo.getAttribute('uv').array;
+        for (let t = 0; t < pos.length; t += 9) {
+          const cx = (pos[t] + pos[t + 3] + pos[t + 6]) / 3;
+          const cy = (pos[t + 1] + pos[t + 4] + pos[t + 7]) / 3;
+          const cz = (pos[t + 2] + pos[t + 5] + pos[t + 8]) / 3;
+          if (cx < boxes[0] || cx > boxes[1] || cy < boxes[2] || cy > boxes[3]
+            || cz < boxes[4] || cz > boxes[5]) continue;
+          const cell = Math.floor(uv[(t / 3) * 2] * arg.atlas.cells);
+          if (cell !== arg.atlas.roof && cell !== arg.atlas.roofTop) continue;
+          faces++;
+          seen.add(cell);
+        }
+      }
+    }
+    return { faces, side: seen.has(arg.atlas.roof), top: seen.has(arg.atlas.roofTop) };
+  }, { c: tile, atlas });
+  expect(painted.faces, 'the roof is drawn as its own painted shape').toBeGreaterThan(10);
+  expect(painted.side, 'the sides and risers carry the tile courses').toBe(true);
+  expect(painted.top, 'the walkable tops carry the courses seen from above').toBe(true);
+
+  // walking up the tiles climbs the roof half a block at a time, with the jump
+  // button never touched — a roof nobody can get on is no use to a house
+  await page.evaluate((arg: { c: Cell; gy: number; pz: number }) => {
+    const e = (window as any).__lbw.game.players[0].entity;
+    e.pos.set(arg.c.x - 1.5, arg.gy + 1, arg.pz);
+    e.vel.set(0, 0, 0);
+    e.yaw = Math.PI / 2; // face +x: up the roof
+    e.pitch = -0.2;
+    (window as any).__testPad.setMove(0, -1);
+  }, { c: tile, gy: site.gy, pz: site.fz + 0.5 });
+  await page.waitForFunction(
+    (arg: { c: Cell }) => {
+      const e = (window as any).__lbw.game.players[0].entity;
+      return e.pos.y >= arg.c.y + 2.4 && e.pos.x >= arg.c.x + 2.0;
+    },
+    { c: tile }, { timeout: 20000 },
+  );
+  await page.evaluate(() => (window as any).__testPad.setMove(0, 0));
+
+  // the pet button spins a tile on the spot, exactly as it spins a step
+  await page.evaluate((arg: { c: Cell; gy: number; pz: number }) => {
+    const e = (window as any).__lbw.game.players[0].entity;
+    e.pos.set(arg.c.x - 1.2, arg.gy + 1, arg.pz);
+    e.vel.set(0, 0, 0);
+    e.yaw = Math.PI / 2; // look back up at the first tile
+    e.pitch = -0.35;
+  }, { c: tile, gy: site.gy, pz: site.fz + 0.5 });
+  await page.waitForFunction((sid: number) => {
+    const t = (window as any).__lbw.game.players[0].removeTarget;
+    return t !== null && t.block === sid;
+  }, ids.ROOF, { timeout: 8000 });
+  const aimed = await page.evaluate(() => {
+    const t = (window as any).__lbw.game.players[0].removeTarget;
+    return { cell: { x: t.x, y: t.y, z: t.z } as Cell };
+  });
+  const was = await stairFacingAt(page, aimed.cell);
+  expect(was).toBeDefined();
+  await tap(page, 'interact');
+  expect(await stairFacingAt(page, aimed.cell), 'LT turns the tile').toBe(STAIR_TURN[was!]);
+
+  // and the roofline survives a save and a reload, tiles and all — nothing new
+  // had to go into the save for that, since a tile remembers its pitch where a
+  // step does
+  await page.evaluate(() => (window as any).__lbw.game.saveNow());
+  await page.reload();
+  await page.waitForFunction('window.__lbw !== undefined');
+  const after = await page.evaluate((arg: { run: Cell[]; roof: number }) => {
+    const game = (window as any).__lbw.game;
+    return {
+      version: game.world.toSave().version,
+      roof: arg.roof,
+      run: arg.run.map((c) => ({
+        block: game.world.get(c.x, c.y, c.z),
+        facing: game.world.getStairFacing(c.x, c.y, c.z),
+      })),
+    };
+  }, { run: [0, 1, 2, 3].map((k) => ({ x: tile.x + k, y: tile.y + k, z: tile.z })), roof: ids.ROOF });
+  expect(after.version, 'a roof needed no new part of the save').toBe(6);
+  for (const s of after.run) {
+    expect(s.block, 'every tile comes back').toBe(after.roof);
+    expect([0, STAIR_TURN[0]]).toContain(s.facing);
+  }
+  expect(after.run.some((s) => s.facing === STAIR_TURN[was!]), 'and so does the way one was turned').toBe(true);
 });
 
 test('treasure chests: every world hides them, and the pet button trades a lid for a random treasure', async ({ page }) => {
